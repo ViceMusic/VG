@@ -1,9 +1,10 @@
 (() => {
 'use strict';
 const {newEdge,newNode}=globalThis.VG['vg-reader'];
-const {layout,contains,descendants,worldToLocal,screenToWorld,nearestAnchor,anchorPoint,distance,endpointPoint}=globalThis.VG['geometry'];
+const {layout,contains,descendants,worldToLocal,screenToWorld,nearestAnchor,anchorPoint,distance,endpointPoint,routePoints}=globalThis.VG['geometry'];
 const {clientPoint}=globalThis.VG['viewport'];
 const {svg}=globalThis.VG['svg-exporter'];
+const SNAP_RADIUS_PX=5;
 function createInteraction({canvas,store,getSelection,setSelection,getTool,draw,sync,openText}){
   let active,space=false,dropParent,lastClick;
   const graph=()=>store.graph;
@@ -21,26 +22,27 @@ function createInteraction({canvas,store,getSelection,setSelection,getTool,draw,
     setSelection(new Set([n.id]),false);
     store.edit(g=>g.nodes.push(n));
   }
-  function endpoint(scene,p,type,nodeId,portId,exclude){
+  function endpoint(scene,p,type,{nodeId,exclude}={}){
     const ordered=nodeId?[scene.byId.get(nodeId)].filter(Boolean):[...scene.ordered].reverse();
-    const radius=14/view().zoom;
-    let best=null,nearest=radius;
+    const radius=SNAP_RADIUS_PX/view().zoom;
+    let best=null,nearest=Infinity;
+    function consider(node,anchor,portId=null){
+      const d=distance(p,anchorPoint(scene.box(node),anchor));
+      if(d>radius||d>=nearest)return;
+      best={nodeId:node.id,portId,anchor};nearest=d;
+    }
     for(const n of ordered){
       if(n.id===exclude)continue;
+      if(!n.ports.length)consider(n,nearestAnchor(scene.box(n),p));
       for(const port of n.ports){
-        if(port.type!==type||(portId&&port.id!==portId))continue;
-        const anchor={side:port.side,offset:port.offset};
-        const d=distance(p,anchorPoint(scene.box(n),anchor));
-        if(d<=nearest){best={nodeId:n.id,portId:port.id,anchor};nearest=d;}
+        if(port.type===type)consider(n,{side:port.side,offset:port.offset},port.id);
       }
     }
-    if(best||portId)return best;
-    for(const n of ordered){
-      if(n.id===exclude||n.ports.length)continue;
-      const b=scene.box(n),anchor=nearestAnchor(b,p);
-      if(contains(b,p)||distance(p,anchorPoint(b,anchor))<=radius)return {nodeId:n.id,portId:null,anchor};
-    }
-    return null;
+    return best;
+  }
+  function connectionCandidate(drag,p){
+    const type=drag.end==='source'?'output':'input';
+    return endpoint(layout(graph()),p,type,{exclude:drag.fixed.nodeId});
   }
   const bounds=(a,b)=>({x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),width:Math.abs(a.x-b.x),height:Math.abs(a.y-b.y)});
   function overlay(scene,group){
@@ -51,9 +53,13 @@ function createInteraction({canvas,store,getSelection,setSelection,getTool,draw,
     }
     if(active?.type==='box')group.append(svg('rect',{...bounds(active.start,active.point),class:'marquee'}));
     if(active?.type==='edge'){
-      const a=endpointPoint(scene,active.fixed),b=active.candidate?endpointPoint(scene,active.candidate):active.point;
-      group.append(svg('path',{d:'M'+a.x+' '+a.y+' L'+b.x+' '+b.y,class:'connection-preview'}));
-      if(active.candidate)group.append(svg('circle',{cx:b.x,cy:b.y,r:7/view().zoom,class:'connection-snap'}));
+      const fixed=endpointPoint(scene,active.fixed);
+      const moving=active.candidate?endpointPoint(scene,active.candidate):active.point;
+      const [source,target]=active.end==='source'?[moving,fixed]:[fixed,moving];
+      const points=routePoints(source,target,active.edge?.routing);
+      const d=points.map((p,i)=>(i?'L':'M')+p.x+' '+p.y).join(' ');
+      group.append(svg('path',{d,class:'connection-preview'}));
+      if(active.candidate)group.append(svg('circle',{cx:moving.x,cy:moving.y,r:SNAP_RADIUS_PX/view().zoom,class:'connection-snap'}));
     }
   }
   const onControl=e=>Boolean(e.target.closest('.view-tools'));
@@ -70,7 +76,9 @@ function createInteraction({canvas,store,getSelection,setSelection,getTool,draw,
     }else if(target.port||(kind!=='select'&&target.node)){
       const port=scene.byId.get(target.node)?.ports.find(item=>item.id===target.port);
       const end=port?.type==='input'?'source':'target';
-      const fixed=endpoint(scene,p,end==='source'?'input':'output',target.node,target.port);
+      const fixed=port
+        ? {nodeId:target.node,portId:port.id,anchor:{side:port.side,offset:port.offset}}
+        : endpoint(scene,p,'output',{nodeId:target.node});
       if(fixed)active={type:'edge',end,fixed,point:p,kind:kind==='select'?'arrow':kind};
     }else if(target.resize){
       const n=scene.byId.get(target.resize);
@@ -103,7 +111,7 @@ function createInteraction({canvas,store,getSelection,setSelection,getTool,draw,
       view().x=a.origin.x+screen.x-a.screen.x;view().y=a.origin.y+screen.y-a.screen.y;
     }else if(a.type==='box')a.point=p;
     else if(a.type==='edge'){
-      a.point=p;a.candidate=endpoint(layout(graph()),p,a.end==='source'?'output':'input',null,null,a.fixed.nodeId);
+      a.point=p;a.candidate=connectionCandidate(a,p);
     }else if(a.type==='resize'){
       const size=snap({x:a.size.width+p.x-a.start.x,y:a.size.height+p.y-a.start.y});
       a.n.size.width=Math.max(28,size.x);a.n.size.height=Math.max(24,size.y);
@@ -122,6 +130,7 @@ function createInteraction({canvas,store,getSelection,setSelection,getTool,draw,
   canvas.addEventListener('pointerup',e=>{
     if(active?.pointer!==e.pointerId)return;
     const a=active;active=null;
+    if(a.type==='edge')a.candidate=connectionCandidate(a,world(e));
     canvas.classList.remove('panning');
     if(a.type==='move'&&a.moved){
       const scene=layout(graph()),parent=a.parent?scene.box(scene.byId.get(a.parent)):null;

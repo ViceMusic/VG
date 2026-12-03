@@ -45,10 +45,12 @@ function endpointPoint(scene,end) {
   return anchorPoint(scene.box(n),n.ports.find(p=>p.id===end.portId)??end.anchor);
 }
 function edgePoints(scene,e) {
-  const a=endpointPoint(scene,e.source), b=endpointPoint(scene,e.target);
-  if (e.routing.type!=='polyline') return [a,b];
+  return routePoints(endpointPoint(scene,e.source),endpointPoint(scene,e.target),e.routing);
+}
+function routePoints(a,b,routing) {
+  if (routing?.type!=='polyline') return [a,b];
   const mid=(a.x+b.x)/2;
-  return [a,...(e.routing.controlPoints.length?e.routing.controlPoints:[{x:mid,y:a.y},{x:mid,y:b.y}]),b];
+  return [a,...(routing.controlPoints.length?routing.controlPoints:[{x:mid,y:a.y},{x:mid,y:b.y}]),b];
 }
 function along(points,fraction) {
   const lengths=points.slice(1).map((p,i)=>distance(points[i],p));
@@ -72,5 +74,5 @@ function descendants(graph,ids) {
   } while(size!==result.size);
   return result;
 }
-globalThis.VG['geometry'] = {clamp, screenToWorld, worldToScreen, worldToLocal, localToWorld, layout, contains, anchorPoint, nearestAnchor, distance, endpointPoint, edgePoints, along, descendants};
+globalThis.VG['geometry'] = {clamp, screenToWorld, worldToScreen, worldToLocal, localToWorld, layout, contains, anchorPoint, nearestAnchor, distance, endpointPoint, edgePoints, routePoints, along, descendants};
 })();
