@@ -1,0 +1,321 @@
+VG 结构与渲染说明
+================
+
+一、VG 里存了什么
+
+.vg 是一个 UTF-8 JSON 文件，可以用记事本打开。编辑器打开它以后，会把它读成一个 JavaScript 对象。这个对象保存整张图的资料，画布、保存文件和导出图片都从这里取数据。
+
+  format、schemaVersion   文件格式和版本。目前使用 VG 1.0.0。
+  metadata                图名、作者、说明、创建和更新时间等。
+  canvas                  背景色、网格设定，以及画布的平移和缩放。
+  nodes                   方框清单。每项记录编号、位置、大小、外观、文字和端口。
+  edges                   连线清单。每项记录两端连到哪里，以及走线、箭头和标签。
+  assets、extensions      为以后增加资源或额外资料预留的位置。
+
+方框和连线分别放在两张清单里。每个方框只记一次。方框想放进另一个方框，就在 parentId 里填上外层方框的编号。最外层方框的 parentId 是 null。连线的两端用 nodeId 找方框；如果还填了 portId，就接到指定端口。没有填写 portId 时，用 anchor 指定方框的哪一条边和边上的哪个位置。
+
+举个例子。「准备」方框放在整张图的 (40, 30)；里面的「烧开水」在「准备」左上角的右方 20、下方 45，所以「烧开水」在整张图里的位置是 (60, 75)。如果把「准备」往右拖 100，「烧开水」的位置就变成 (160, 75)，它自己记着的 (20, 45) 仍然适用。连线记的是方框和端口的编号，因此也能找到移动后的接线点。
+
+读文件时，程序会补齐省略的样式和其他可选值，也会检查版本、编号是否重复、连线能否找到两端，以及方框之间有没有出现「你装着我、我又装着你」的循环。通过检查后，编辑器才会替换当前工程。
+
+二、浏览器怎样把清单画出来
+
+1. 先算位置。程序沿 parentId 往上找，将方框的局部坐标换算成整张图的坐标，算出每个可见方框的范围。接着根据边和比例算出端口的位置。例如右边的 0.5 就是右边正中。连线优先接指定端口，再根据 routing 画成直线或折线。隐藏的方框及其子方框不会显示，连接到这些方框的线也会隐藏。
+
+2. 再画成 SVG。方框用 rect，连线用 path，箭头用 marker，文字用 text 和 tspan。程序先画方框，再画连线，然后画文字，端口和编辑手柄放在更前面。标题和正文各用自己的字号、颜色与对齐方式。程序先量文字宽度再换行，显示不下时会截到能容纳的行数，并在有空间时加省略号。
+
+3. 最后放到屏幕上。编辑器把这组 SVG 图形放进页面，再按当前的缩放值和偏移量摆放。计算方法是「屏幕位置 = 整张图的位置 × 缩放值 + 画布偏移」。所以你滚轮缩放或拖动画布，改变的是看图的范围，方框保存的位置和尺寸仍然是原来的数值。
+
+三、完整 JSON 与字段参考
+
+下面这一份「泡茶」工程包含当前版本定义的全部标准字段。复制 JSON 开始和结束之间的内容，用 UTF-8 保存为「泡茶.vg」，即可在编辑器里打开。空字符串、空数组 []、空对象 {} 和 null 都是有效的 JSON 值，在下文各有含义。
+
+—— 完整 JSON 开始 ——
+{
+  "format": "VG",
+  "schemaVersion": "1.0.0",
+  "metadata": {
+    "id": "tea-graph",
+    "name": "泡茶",
+    "description": "演示模块嵌套和端口连线",
+    "author": "",
+    "createdAt": "2026-12-04T00:00:00.000Z",
+    "updatedAt": "2026-12-04T00:00:00.000Z",
+    "tags": [
+      "示例"
+    ],
+    "extensions": {}
+  },
+  "canvas": {
+    "background": "#ffffff",
+    "grid": {
+      "visible": true,
+      "size": 20,
+      "color": "#e2e8f0",
+      "snap": false
+    },
+    "viewport": { "x": 0, "y": 0, "zoom": 1 }
+  },
+  "nodes": [
+    {
+      "id": "prepare",
+      "type": "rectangle",
+      "parentId": null,
+      "position": { "x": 40, "y": 30 },
+      "size": { "width": 260, "height": 160 },
+      "zIndex": 0,
+      "style": {
+        "fill": "#e1edff",
+        "stroke": "#8cacf0",
+        "strokeWidth": 1.5,
+        "strokeDasharray": [],
+        "borderRadius": 10,
+        "opacity": 1
+      },
+      "content": {
+        "title": "准备",
+        "description": "",
+        "padding": 12,
+        "titleStyle": { "fontFamily": "sans-serif", "fontSize": 15, "fontWeight": 650, "color": "#24334d", "align": "left" },
+        "bodyStyle": { "fontFamily": "sans-serif", "fontSize": 13, "fontWeight": 400, "color": "#24334d", "align": "left" }
+      },
+      "ports": [],
+      "flags": { "locked": false, "hidden": false, "allowChildren": true },
+      "data": {},
+      "extensions": {}
+    },
+    {
+      "id": "boil",
+      "type": "rectangle",
+      "parentId": "prepare",
+      "position": { "x": 20, "y": 45 },
+      "size": { "width": 180, "height": 100 },
+      "zIndex": 0,
+      "style": {
+        "fill": "#e1edff",
+        "stroke": "#8cacf0",
+        "strokeWidth": 1.5,
+        "strokeDasharray": [],
+        "borderRadius": 10,
+        "opacity": 1
+      },
+      "content": {
+        "title": "烧开水",
+        "description": "",
+        "padding": 12,
+        "titleStyle": { "fontFamily": "sans-serif", "fontSize": 15, "fontWeight": 650, "color": "#24334d", "align": "left" },
+        "bodyStyle": { "fontFamily": "sans-serif", "fontSize": 13, "fontWeight": 400, "color": "#24334d", "align": "left" }
+      },
+      "ports": [
+        {
+          "id": "hot-water",
+          "type": "output",
+          "label": "开水",
+          "side": "right",
+          "offset": 0.5,
+          "dataType": null,
+          "extensions": {}
+        }
+      ],
+      "flags": { "locked": false, "hidden": false, "allowChildren": true },
+      "data": {},
+      "extensions": {}
+    },
+    {
+      "id": "brew",
+      "type": "rectangle",
+      "parentId": null,
+      "position": { "x": 380, "y": 75 },
+      "size": { "width": 180, "height": 100 },
+      "zIndex": 0,
+      "style": {
+        "fill": "#e1edff",
+        "stroke": "#8cacf0",
+        "strokeWidth": 1.5,
+        "strokeDasharray": [],
+        "borderRadius": 10,
+        "opacity": 1
+      },
+      "content": {
+        "title": "泡茶",
+        "description": "加入茶叶\n倒入开水",
+        "padding": 12,
+        "titleStyle": { "fontFamily": "sans-serif", "fontSize": 15, "fontWeight": 650, "color": "#24334d", "align": "left" },
+        "bodyStyle": { "fontFamily": "sans-serif", "fontSize": 13, "fontWeight": 400, "color": "#24334d", "align": "left" }
+      },
+      "ports": [
+        {
+          "id": "tea-water",
+          "type": "input",
+          "label": "进水",
+          "side": "left",
+          "offset": 0.5,
+          "dataType": null,
+          "extensions": {}
+        }
+      ],
+      "flags": { "locked": false, "hidden": false, "allowChildren": true },
+      "data": {},
+      "extensions": {}
+    }
+  ],
+  "edges": [
+    {
+      "id": "pour",
+      "type": "connection",
+      "source": {
+        "nodeId": "boil",
+        "portId": "hot-water",
+        "anchor": { "side": "right", "offset": 0.5 }
+      },
+      "target": {
+        "nodeId": "brew",
+        "portId": "tea-water",
+        "anchor": { "side": "left", "offset": 0.5 }
+      },
+      "routing": {
+        "type": "polyline",
+        "controlPoints": [
+          {
+            "x": 330,
+            "y": 125
+          }
+        ]
+      },
+      "style": {
+        "stroke": "#60738e",
+        "strokeWidth": 2,
+        "strokeDasharray": [
+          7,
+          5
+        ],
+        "markerStart": "none",
+        "markerEnd": "arrow",
+        "opacity": 1
+      },
+      "label": {
+        "text": "倒水",
+        "position": 0.5,
+        "offset": 0,
+        "fontSize": 12,
+        "color": "#374151"
+      },
+      "data": {},
+      "extensions": {}
+    }
+  ],
+  "assets": {},
+  "extensions": {}
+}
+—— 完整 JSON 结束 ——
+
+字段写法约定
+
+下面的 nodes[] 表示 nodes 数组中的任意一项。true 和 false 是布尔值，分别表示开启和关闭。null 表示没有值，写进 JSON 时不加引号。尺寸、位置和比例使用有限数字。带小数的坐标、边框宽度和缩放都可以使用。
+
+整个工程
+
+  format                  字符串，固定为 "VG"。
+  schemaVersion           字符串，新建工程为 "1.0.0"。当前读取器接受 1.0.x。
+  metadata.id             工程编号。省略时自动生成。
+  metadata.name           工程名称，也用来生成下载文件名。
+  metadata.description、author、tags
+                          前两项是说明和作者，使用字符串。tags 是标签数组，建议每项用字符串。
+  metadata.createdAt、updatedAt
+                          创建和更新时间。使用 ISO 8601 字符串，例子里的 Z 表示 UTC。
+  metadata.extensions     工程元信息的扩展对象，默认 {}。
+  canvas.background       编辑画布的背景色，通常写十六进制字符串，如 "#ffffff"。
+  canvas.grid.visible、snap
+                          分别控制网格显示和网格吸附，都是布尔值。
+  canvas.grid.size、color 网格间距和颜色。间距为正数，以世界坐标单位计。
+  canvas.viewport.x、y    画布的水平和垂直偏移，以屏幕 CSS 像素计，可以为负数。
+  canvas.viewport.zoom    正数。0.5 是 50%，1 是 100%，2 是 200%。
+  nodes、edges            方框和连线数组。空图同样需要写成 []。
+  assets、extensions      两个对象，分别预留资源和工程扩展信息，当前示例使用 {}。
+
+方框与端口
+
+  nodes[].id              方框编号，必填。工程、方框、端口和连线的编号在同一工程内不能重复。
+  nodes[].type            当前使用 "rectangle"。圆角由 style.borderRadius 控制。
+  nodes[].parentId        父方框编号。顶层方框为 null，默认也是 null。
+  nodes[].position.x、y   x 向右，y 向下。顶层坐标以整张图为准，子方框以父方框左上角为准。
+  nodes[].size.width、height
+                          宽和高，均为正数。方框大小使用世界坐标单位。
+  nodes[].zIndex          同一父方框下的绘制顺序。默认 0，较大的值绘制在较小的值前面。
+  nodes[].style.fill、stroke
+                          填充色和边框色，使用颜色字符串。
+  nodes[].style.strokeWidth、strokeDasharray、opacity
+                          边框宽度、虚线数组和透明度，规则见下方「通用外观」。
+  nodes[].style.borderRadius
+                          圆角半径，非负数。0 是直角，10 是半径为 10 的圆角。
+  nodes[].content.title、description
+                          标题和正文字符串。正文可用 JSON 转义 \n 写换行。
+  nodes[].content.padding 非负数，表示方框内部的留白。
+  nodes[].content.titleStyle、bodyStyle
+                          分别描述标题和正文，各有相同的五个字段。
+                          fontFamily 是字体名，fontSize 是正数，fontWeight 是数字字重，
+                          color 是颜色字符串，align 可用 "left" 左对齐、"center" 居中、"right" 右对齐。
+                          fontWeight 常见的 400 是常规字重，700 是粗体。
+  nodes[].flags           locked 控制能否直接拖动或缩放方框。hidden 隐藏方框及其子树。
+                          allowChildren 控制是否可在编辑时拖入子方框。三个字段均为布尔值。
+                          新方框默认 locked=false、hidden=false、allowChildren=true。
+  nodes[].ports           端口数组，可写 []。每个端口的字段如下。
+                          id       端口编号，必填。
+                          type     "input" 表示输入端口，"output" 表示输出端口。
+                          label    端口名称，例如 "开水"。
+                          side     "top" 上边、"right" 右边、"bottom" 下边、"left" 左边。
+                          offset   0 至 1 的比例。上边和下边从左往右，左边和右边从上往下。
+                                   0 是起点，0.5 是中点，1 是终点。
+                          dataType 为以后区分端口所接数据预留，当前默认 null。
+                          extensions 是端口扩展对象，默认 {}。
+  nodes[].data、extensions
+                          两个对象。data 可存图自身的业务资料，extensions 可存编辑器扩展资料。
+
+连线
+
+  edges[].id              连线编号，必填。
+  edges[].type            当前使用 "connection"。
+  edges[].source、target   分别表示起点和终点。两者采用相同结构。
+                          nodeId    必须引用一个已存在的方框。
+                          portId    必须引用该方框上的端口，也可以为 null。
+                          anchor    { "side": "right", "offset": 0.5 } 是右边正中的例子。
+                                    side 和 offset 与端口同义。只有 portId 为 null 时，
+                                    绘制才使用 anchor 定位。
+  edges[].routing.type    "straight" 为直线，"polyline" 为折线。
+  edges[].routing.controlPoints
+                          折线中按顺序经过的点，每项为 { "x": 330, "y": 125 } 这种结构。
+                          点使用整张图的世界坐标。折线的数组为空时，自动生成直角折线。
+                          直线模式不使用这些点。
+  edges[].style.stroke    线条颜色字符串。
+  edges[].style.strokeWidth、strokeDasharray、opacity
+                          线宽、虚线数组和透明度，规则见下方「通用外观」。
+  edges[].style.markerStart、markerEnd
+                          分别控制起点和终点的箭头。每端可选 "none" 无箭头、"arrow" 有箭头。
+                          只在末端设 "arrow" 就是单向箭头，两端都设就是双向箭头。
+  edges[].label           text 是标签文字。position 是沿整条路径的 0 至 1 比例，
+                          0 在起点、0.5 在全长中点、1 在终点。offset 是默认标签位置
+                          的垂直偏移，正数向下、负数向上。fontSize 是正数，color 是颜色字符串。
+  edges[].data、extensions
+                          两个对象，用途和方框同名字段一致。
+
+通用外观与读取规则
+
+  strokeWidth             非负线宽，以世界坐标单位计。
+  strokeDasharray         非负数字数组。[] 是实线，[7, 5] 表示画 7 个单位、空 5 个单位并重复。
+  opacity                 0 至 1。0 是全透明，0.5 是半透明，1 是不透明。
+
+「实线」「箭头」「虚线」是编辑器里的工具。文件用 strokeDasharray 和 markerStart、markerEnd 的组合记录这些效果。写文件时至少需要 format、schemaVersion、nodes 和 edges，清单中每个方框、端口和连线都要有 id，已有连线的两端都要指向有效的 nodeId。读取器会补齐省略的可选字段，并保留未知字段。上面列的是当前编辑器能绘制或使用的值。把额外资料放进 data 或 extensions，可以随工程保存。
+
+四、导出时有什么区别
+
+导出 SVG 也走前两步。程序按整个可见流程图计算外边界，加上留白，写成可独立打开的 SVG。窗口当前看到多大、缩放到哪里，都不会裁掉图的其他部分。导出的图里保留方框、文字、端口和连线，选择框、调整大小的手柄和画布网格属于编辑界面。导出 PNG 时，浏览器把同一份 SVG 按选定倍率画到 Canvas，再保存成 PNG。
+
+想从代码里顺着看，可以依次打开这些文件。
+
+  src/core/vg-reader.js         读取和检查 VG 数据
+  src/renderer/geometry.js      计算方框、端口和连线的位置
+  src/renderer/svg-exporter.js  绘制画布内容并生成可下载的 SVG
+  src/app.js                    把图放进编辑页面，响应编辑和导出
+  src/services/storage.js       下载文件、自动恢复及把 SVG 转成 PNG
+
+docs/protocol.md 里有一份可以直接导入的泡茶例子。examples/example.vg 是编辑器自带的科研流程图，可用来观察多层嵌套和跨方框连线。
