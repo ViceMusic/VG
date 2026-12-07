@@ -1,6 +1,7 @@
 (() => {
 'use strict';
-const {newGraph,readVG,palette}=globalThis.VG['vg-reader'];
+const {newGraph,palette}=globalThis.VG['vg-reader'];
+const {readProject,writeProject}=globalThis.VG['project-protocol'];
 const {createStore,removeSelection,copySelection,pasteSelection}=globalThis.VG['graph-store'];
 const {screenToWorld,clamp}=globalThis.VG['geometry'];
 const {renderScene,exportVGToSVG,paint}=globalThis.VG['svg-exporter'];
@@ -14,9 +15,13 @@ const canvas=$('canvas'),world=$('world'),properties=$('properties');
 let selected=new Set(),tool='select',clipboard,pasteCount=0,noticeTimer,textId;
 let baseline='',initial,initialFit=false,recoveryError='';
 const fingerprint=graph=>{
-  const {updatedAt,...metadata}=graph.metadata;
-  const {viewport,...canvas}=graph.canvas;
-  return JSON.stringify({...graph,metadata,canvas});
+  const project=writeProject(graph);
+  const {updatedAt,...metadata}=project.metadata;
+  const {viewport,...canvas}=project.canvas;
+  return JSON.stringify({...project,metadata,canvas},(_,value)=>{
+    if(!value||typeof value!=='object'||Array.isArray(value))return value;
+    return Object.fromEntries(Object.keys(value).sort().map(key=>[key,value[key]]));
+  });
 };
 function notice(message){
   const el=$('notice');el.textContent=message;el.hidden=false;
@@ -24,11 +29,11 @@ function notice(message){
 }
 try{
   const saved=JSON.parse(localStorage.getItem(storageKey));
-  if(saved){initial=readVG(saved.graph);baseline=saved.baseline??fingerprint(initial);}
+  if(saved){initial=readProject(saved.graph);baseline=saved.graph.blocks?saved.baseline??fingerprint(initial):fingerprint(initial);}
 }catch{recoveryError='The recovery copy could not be read.';}
 if(!initial){
   try{
-    initial=readVG(globalThis.VG.example);initialFit=true;
+    initial=readProject(globalThis.VG.example);initialFit=true;
   }catch{initial=newGraph();}
   baseline=fingerprint(initial);
 }
@@ -77,7 +82,7 @@ function sync(panel=true){
   $('grid').checked=graph.canvas.grid.visible;$('snap').checked=graph.canvas.grid.snap;
   $('dirty').hidden=!dirty();
   draw();if(panel)inspect();
-  files.queue(graph,baseline);
+  files.queue(writeProject(graph),baseline);
 }
 function pickTool(value){
   tool=value;canvas.dataset.tool=tool;
@@ -134,7 +139,7 @@ $('text-editor').onclose=()=>{
 function save(){
   interaction.cancel();
   const graph=store.graph;
-  download(new Blob([JSON.stringify(graph,null,2)+'\n'],{type:'application/json;charset=utf-8'}),filename(graph)+'.vg');
+  download(new Blob([JSON.stringify(writeProject(graph),null,2)+'\n'],{type:'application/json;charset=utf-8'}),filename(graph)+'.vg');
   baseline=fingerprint(graph);sync(false);files.flush();notice('VG project downloaded');
 }
 const confirmReplace=()=>!dirty()||confirm('Replace this project? Changes since the last Save VG will be discarded.');
@@ -144,7 +149,7 @@ function replace(graph){
 async function open(file){
   if(!file)return;
   try{
-    const graph=readVG(await file.text());
+    const graph=readProject(await file.text());
     if(!confirmReplace())return;
     replace(graph);notice('Opened '+file.name);
   }catch(error){notice('Could not open '+file.name+' · '+error.message);}

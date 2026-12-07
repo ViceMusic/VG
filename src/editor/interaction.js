@@ -1,10 +1,11 @@
 (() => {
 'use strict';
 const {newEdge,newNode}=globalThis.VG['vg-reader'];
-const {layout,contains,descendants,worldToLocal,screenToWorld,nearestAnchor,anchorPoint,distance,endpointPoint,routePoints}=globalThis.VG['geometry'];
+const {layout,contains,descendants,worldToLocal,screenToWorld,nearestAnchor,anchorPoint,distance,endpointPoint,routePoints,initialSubEdges,clamp}=globalThis.VG['geometry'];
 const {clientPoint}=globalThis.VG['viewport'];
 const {svg}=globalThis.VG['svg-exporter'];
 const SNAP_RADIUS_PX=5;
+const TOUCH_HANDLE_RADIUS_PX=18;
 function createInteraction({canvas,store,getSelection,setSelection,getTool,draw,sync,openText}){
   let active,space=false,dropParent,lastClick;
   const graph=()=>store.graph;
@@ -42,7 +43,19 @@ function createInteraction({canvas,store,getSelection,setSelection,getTool,draw,
   }
   function connectionCandidate(drag,p){
     const type=drag.end==='source'?'output':'input';
-    return endpoint(layout(graph()),p,type,{exclude:drag.fixed.nodeId});
+    const scene=layout(graph());
+    const candidate=endpoint(scene,p,type,{exclude:drag.fixed.nodeId});
+    if(!drag.edge)return candidate;
+    const original=drag.edge[drag.end];
+    const box=scene.box(scene.byId.get(original.nodeId));
+    const anchor=nearestAnchor(box,p);
+    const ownDistance=distance(p,anchorPoint(box,anchor));
+    if(candidate&&(ownDistance>SNAP_RADIUS_PX/view().zoom||distance(p,endpointPoint(scene,candidate))<=ownDistance)){
+      if(candidate.nodeId===original.nodeId&&original.anchorId)candidate.anchorId=original.anchorId;
+      return candidate;
+    }
+    if(ownDistance>SNAP_RADIUS_PX/view().zoom)return null;
+    return {...original,portId:null,anchor};
   }
   const bounds=(a,b)=>({x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),width:Math.abs(a.x-b.x),height:Math.abs(a.y-b.y)});
   function overlay(scene,group){
@@ -54,25 +67,47 @@ function createInteraction({canvas,store,getSelection,setSelection,getTool,draw,
     if(active?.type==='box')group.append(svg('rect',{...bounds(active.start,active.point),class:'marquee'}));
     if(active?.type==='edge'){
       const fixed=endpointPoint(scene,active.fixed);
-      const moving=active.candidate?endpointPoint(scene,active.candidate):active.point;
+      const moving=active.candidate?endpointPoint(scene,active.candidate)
+        : active.edge?endpointPoint(scene,active.edge[active.end]):active.point;
       const [source,target]=active.end==='source'?[moving,fixed]:[fixed,moving];
-      const points=routePoints(source,target,active.edge?.routing);
+      const points=routePoints(source,target,active.edge??(active.kind==='orthogonal'?{subEdges:initialSubEdges()}:null));
       const d=points.map((p,i)=>(i?'L':'M')+p.x+' '+p.y).join(' ');
       group.append(svg('path',{d,class:'connection-preview'}));
       if(active.candidate)group.append(svg('circle',{cx:moving.x,cy:moving.y,r:SNAP_RADIUS_PX/view().zoom,class:'connection-snap'}));
     }
   }
   const onControl=e=>Boolean(e.target.closest('.view-tools'));
+  function touchHandle(e){
+    let nearest=TOUCH_HANDLE_RADIUS_PX,best;
+    for(const handle of canvas.querySelectorAll('[data-end][data-edge],[data-segment][data-edge]')){
+      const rect=handle.getBoundingClientRect();
+      const gap=Math.hypot(e.clientX-(rect.left+rect.width/2),e.clientY-(rect.top+rect.height/2));
+      if(gap>nearest||(gap===nearest&&best))continue;
+      nearest=gap;best=handle.dataset;
+    }
+    return best;
+  }
   canvas.addEventListener('pointerdown',e=>{
     if(active||onControl(e)||![0,1].includes(e.button))return;
     canvas.focus({preventScroll:true});
     const p=world(e),s=clientPoint(canvas,e),kind=getTool(),scene=layout(graph());
-    const target=e.target.closest('[data-node],[data-edge],[data-resize]')?.dataset??{};
+    const nearby=e.pointerType==='touch'&&kind!=='pan'?touchHandle(e):null;
+    const target=nearby??e.target.closest('[data-node],[data-edge],[data-resize]')?.dataset??{};
     if(e.button===1||space||kind==='pan'){
       active={type:'pan',screen:s,origin:{...view()}};canvas.classList.add('panning');
+    }else if(target.segment!==undefined){
+      const edge=graph().edges.find(item=>item.id===target.edge);
+      const index=Number(target.segment),segment=edge.subEdges[index];
+      const end=index===0?'source':index===edge.subEdges.length-1?'target':null;
+      const endpoint=end?edge[end]:null;
+      const node=endpoint?scene.byId.get(endpoint.nodeId):null;
+      const port=node?.ports.find(port=>port.id===endpoint.portId);
+      const anchor=port?{side:port.side,offset:port.offset}:endpoint?.anchor;
+      active={type:'segment',edge,segment,end,anchor,original:endpoint,box:node?scene.box(node):null,
+        start:p,position:segment.position,before:store.snapshot()};
     }else if(target.end){
       const edge=graph().edges.find(item=>item.id===target.edge);
-      active={type:'edge',edge,end:target.end,fixed:edge[target.end==='source'?'target':'source'],point:p};
+      active={type:'edge',edge,end:target.end,fixed:edge[target.end==='source'?'target':'source'],start:p,point:p};
     }else if(target.port||(kind!=='select'&&target.node)){
       const port=scene.byId.get(target.node)?.ports.find(item=>item.id===target.port);
       const end=port?.type==='input'?'source':'target';
@@ -105,11 +140,25 @@ function createInteraction({canvas,store,getSelection,setSelection,getTool,draw,
     }
     if(active){active.pointer=e.pointerId;canvas.setPointerCapture(e.pointerId);e.preventDefault();}
   });
+  function moveSegment(drag,p){
+    const horizontal=drag.segment.route==='H';
+    const delta=horizontal?p.y-drag.start.y:p.x-drag.start.x;
+    if(!drag.end){
+      drag.segment.position=drag.position+delta;
+      return;
+    }
+    const verticalSide=['left','right'].includes(drag.anchor.side);
+    if(horizontal!==verticalSide)return;
+    const offset=clamp(drag.anchor.offset+delta/(horizontal?drag.box.height:drag.box.width),0,1);
+    drag.edge[drag.end]=offset===drag.anchor.offset?drag.original
+      : {...drag.original,portId:null,anchor:{side:drag.anchor.side,offset}};
+  }
   function update(e){
     const p=world(e),screen=clientPoint(canvas,e),a=active;
     if(a.type==='pan'){
       view().x=a.origin.x+screen.x-a.screen.x;view().y=a.origin.y+screen.y-a.screen.y;
     }else if(a.type==='box')a.point=p;
+    else if(a.type==='segment')moveSegment(a,p);
     else if(a.type==='edge'){
       a.point=p;a.candidate=connectionCandidate(a,p);
     }else if(a.type==='resize'){
@@ -130,7 +179,7 @@ function createInteraction({canvas,store,getSelection,setSelection,getTool,draw,
   canvas.addEventListener('pointerup',e=>{
     if(active?.pointer!==e.pointerId)return;
     const a=active;active=null;
-    if(a.type==='edge')a.candidate=connectionCandidate(a,world(e));
+    if(a.type==='edge')a.candidate=a.edge&&distance(a.start,world(e))<1/view().zoom?null:connectionCandidate(a,world(e));
     canvas.classList.remove('panning');
     if(a.type==='move'&&a.moved){
       const scene=layout(graph()),parent=a.parent?scene.box(scene.byId.get(a.parent)):null;
@@ -144,6 +193,8 @@ function createInteraction({canvas,store,getSelection,setSelection,getTool,draw,
       if(!e.shiftKey&&lastClick?.id===a.key&&now-lastClick.time<420&&distance(a.screen,lastClick.screen)<6){
         lastClick=null;openText(a.key);
       }else lastClick={id:a.key,time:now,screen:a.screen};
+    }else if(a.type==='segment'){
+      moveSegment(a,world(e));store.commit(a.before);
     }else if(a.type==='resize')store.commit(a.before);
     else if(a.type==='pan')sync(false);
     else if(a.type==='box'){
@@ -157,6 +208,7 @@ function createInteraction({canvas,store,getSelection,setSelection,getTool,draw,
       if(a.edge)store.edit(()=>{a.edge[a.end]=a.candidate;});
       else {
         const edge=newEdge(a.end==='source'?a.candidate:a.fixed,a.end==='target'?a.candidate:a.fixed,a.kind);
+        if(a.kind==='orthogonal')edge.subEdges=initialSubEdges();
         setSelection(new Set([edge.id]),false);
         store.edit(g=>g.edges.push(edge));
       }
@@ -172,8 +224,8 @@ function createInteraction({canvas,store,getSelection,setSelection,getTool,draw,
     draw();
     return true;
   }
-  canvas.addEventListener('pointercancel',cancel);
-  canvas.addEventListener('lostpointercapture',e=>{if(active?.pointer===e.pointerId)cancel();});
+  canvas.addEventListener('pointercancel',e=>{if(active?.pointer===e.pointerId)cancel();});
+  canvas.addEventListener('lostpointercapture',e=>{if(e.target===canvas&&active?.pointer===e.pointerId)cancel();});
   canvas.addEventListener('dragover',e=>{
     if(!e.dataTransfer.types.includes('application/x-vg-module'))return;
     e.preventDefault();e.dataTransfer.dropEffect='copy';

@@ -37,13 +37,17 @@ function pasteSelection(graph,clipboard,offset) {
   for(const n of copy(clipboard.nodes)){
     n.id=keys.get(n.id);n.parentId=keys.get(n.parentId)??null;
     for(const p of n.ports)p.id=keys.get(p.id);
+    for(const entry of n.protocolBlock?.contentOrder??[])if(entry.kind==='block')entry.id=keys.get(entry.id);
     if(!n.parentId){n.position.x+=delta.x;n.position.y+=delta.y;roots.push(n.id);}
     graph.nodes.push(n);
   }
   for(const e of copy(clipboard.edges)){
     e.id=id();
-    for(const end of [e.source,e.target]){end.nodeId=keys.get(end.nodeId);end.portId=keys.get(end.portId)??null;}
-    for(const p of e.routing.controlPoints){p.x+=delta.x;p.y+=delta.y;}
+    for(const end of [e.source,e.target]){
+      end.nodeId=keys.get(end.nodeId);end.portId=keys.get(end.portId)??null;
+      delete end.anchorId;
+    }
+    for(const segment of e.subEdges??[])if(segment.position!==null)segment.position+=offset;
     graph.edges.push(e);
   }
   return roots;

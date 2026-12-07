@@ -1,7 +1,7 @@
 (() => {
 'use strict';
 const {newPort,sides}=globalThis.VG['vg-reader'];
-const {clamp}=globalThis.VG['geometry'];
+const {clamp,layout,addBend,removeBend,mirrorLine}=globalThis.VG['geometry'];
 const el=(tag,text)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node;};
 function showProperties(root,graph,selection,{edit,remove,duplicate}){
   const scroll=root.parentElement.scrollTop;
@@ -125,7 +125,18 @@ function showProperties(root,graph,selection,{edit,remove,duplicate}){
     bind(g,'Label',l,'text');
     const r=row(g);number(r,'Label position',l,'position',0,1);number(r,'Label offset',l,'offset');
     number(g,'Label size',l,'fontSize',1);color(g,'Label color',l,'color');
-    list(g,'Routing',item.routing,'type',['straight','polyline']);
+    const routing=group('Routing');
+    routing.append(el('p',item.subEdges
+      ? item.subEdges.map(segment=>segment.route).join(' · ')+' · '+(item.subEdges.length-1)+' bends'
+      : 'Straight'));
+    const routeActions=el('div');routeActions.className='actions';
+    routeActions.append(button('+ Bend',()=>edit(()=>addBend(item,layout(graph)),true)));
+    if(item.subEdges){
+      routeActions.append(button('− Bend',()=>edit(()=>removeBend(item),true)));
+      routeActions.append(button('Mirror',()=>edit(()=>mirrorLine(item,layout(graph)),true)));
+      routing.append(el('p','Drag each segment midpoint to adjust its position.'));
+    }
+    routing.append(routeActions);
     const a=group('Appearance');
     color(a,'Stroke',s,'stroke');number(a,'Width',s,'strokeWidth',0);number(a,'Opacity',s,'opacity',0,1);dash(a,s);
     list(a,'Start marker',s,'markerStart',['none','arrow']);list(a,'End marker',s,'markerEnd',['none','arrow']);

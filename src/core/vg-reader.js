@@ -113,6 +113,7 @@ function normalizeVG(input) {
 }
 // File imports, bundled examples and browser recovery enter through this function.
 function readVG(input) {
+  if(globalThis.VG['project-protocol'])return globalThis.VG['project-protocol'].readProject(input);
   if (typeof input === 'string') {
     return normalizeVG(JSON.parse(input.replace(/^\uFEFF/, '')));
   }
@@ -120,6 +121,6 @@ function readVG(input) {
 }
 
 globalThis.VG['vg-reader'] = {
-  readVG, migrateVG, newGraph, newNode, newPort, newEdge, sides, palette, copy, id
+  readVG, normalizeVG, migrateVG, newGraph, newNode, newPort, newEdge, sides, palette, copy, id
 };
 })();

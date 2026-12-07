@@ -1,7 +1,7 @@
 (() => {
 'use strict';
-const {layout,anchorPoint,edgePoints,along}=globalThis.VG['geometry'];
-const {readVG}=globalThis.VG['vg-reader'];
+const {layout,anchorPoint,edgePoints,along,distance}=globalThis.VG['geometry'];
+const {readProject}=globalThis.VG['project-protocol'];
 const NS='http://www.w3.org/2000/svg';
 function svg(tag,attributes={},value) {
   const el=document.createElementNS(NS,tag);
@@ -88,12 +88,21 @@ function renderScene(graph,{interactive=false,selection=new Set()}={}) {
   }
   for(const [index,n] of scene.ordered.entries()){
     const b=scene.box(n),s=n.style,c=n.content;
-    const body=rect(b,{fill:paint(s.fill,'#e1edff'),stroke:paint(s.stroke),'stroke-width':s.strokeWidth,'stroke-dasharray':s.strokeDasharray.join(' '),rx:s.borderRadius,opacity:s.opacity});
+    const body=rect(b,{fill:paint(s.fill,'#e1edff'),stroke:paint(s.stroke),'stroke-width':s.strokeWidth,'stroke-dasharray':s.strokeDasharray.join(' '),rx:s.borderRadius,'fill-opacity':s.opacity});
+    if(n.protocolBlock?.shadow){
+      if(!defs.querySelector('#vg-block-shadow')){
+        const shadow=svg('filter',{id:'vg-block-shadow',x:'-50%',y:'-50%',width:'200%',height:'200%'});
+        shadow.append(svg('feDropShadow',{dx:0,dy:3,stdDeviation:4,'flood-opacity':0.25}));
+        defs.append(shadow);
+      }
+      body.setAttribute('filter','url(#vg-block-shadow)');
+      bounds.push(grow(b,16));
+    }
     if(interactive)body.setAttribute('data-node',n.id);
     bodies.append(body);bounds.push(grow(b,s.strokeWidth/2));
     const clipId='vg-text-'+index;
     const clip=svg('clipPath',{id:clipId});clip.append(rect(b,{rx:s.borderRadius}));defs.append(clip);
-    const content=svg('g',{'clip-path':'url(#'+clipId+')','pointer-events':'none',opacity:s.opacity});
+    const content=svg('g',{'clip-path':'url(#'+clipId+')','pointer-events':'none'});
     const area={x:b.x+c.padding,width:b.width-c.padding*2};
     const y=textLines(content,c.title,area,c.titleStyle,b.y+c.padding,b.y+b.height-c.padding);
     textLines(content,c.description,area,c.bodyStyle,y+(c.title?4:0),b.y+b.height-c.padding);
@@ -117,17 +126,33 @@ function renderScene(graph,{interactive=false,selection=new Set()}={}) {
   for(const e of graph.edges){
     if(scene.box(scene.byId.get(e.source.nodeId)).hidden||scene.box(scene.byId.get(e.target.nodeId)).hidden)continue;
     const points=edgePoints(scene,e), s=e.style, color=paint(s.stroke);
-    const d=points.map((p,i)=>(i?'L':'M')+p.x+' '+p.y).join(' ');
+    const visiblePoints=points.filter((p,i)=>i===0||distance(p,points[i-1])>0);
+    const d=visiblePoints.map((p,i)=>(i?'L':'M')+p.x+' '+p.y).join(' ');
     const attrs={d,fill:'none',stroke:color,'stroke-width':s.strokeWidth,'stroke-dasharray':s.strokeDasharray.join(' '),opacity:s.opacity,'stroke-linejoin':'round','pointer-events':'none'};
-    for(const [key,value] of [['marker-start',s.markerStart],['marker-end',s.markerEnd]])if(value==='arrow')attrs[key]='url(#'+marker(color)+')';
+    for(const [key,value] of [['marker-start',s.markerStart],['marker-end',s.markerEnd]])if(value==='arrow'&&visiblePoints.length>1)attrs[key]='url(#'+marker(color)+')';
     if(interactive){
-      if(selection.has(e.id))edges.append(svg('path',{d,class:'edge-selected'}));
+      if(selection.has(e.id)&&!e.subEdges)edges.append(svg('path',{d,class:'edge-selected'}));
       edges.append(svg('path',{d,class:'edge-hit','data-edge':e.id}));
       if(selection.size===1&&selection.has(e.id)){
         for(const [key,p] of [['source',points[0]],['target',points.at(-1)]])handles.append(svg('circle',{cx:p.x,cy:p.y,r:6,class:'edge-handle','data-end':key,'data-edge':e.id}));
       }
     }
     edges.append(svg('path',attrs));
+    if(interactive&&selection.has(e.id)&&e.subEdges){
+      const zoom=graph.canvas.viewport.zoom;
+      for(const [i,segment] of e.subEdges.entries()){
+        const a=points[i],b=points[i+1],horizontal=segment.route==='H';
+        edges.append(svg('line',{x1:a.x,y1:a.y,x2:b.x,y2:b.y,class:'selected-segment segment-tone-'+i%2,
+          'stroke-width':Math.max(s.strokeWidth+1,3/zoom),'stroke-dasharray':s.strokeDasharray.join(' ')}));
+        if(selection.size!==1)continue;
+        const zero=distance(a,b)===0;
+        const offset=zero?(11+7*i)/zoom:0;
+        handles.append(svg('circle',{
+          cx:(a.x+b.x)/2+(horizontal?offset:0),cy:(a.y+b.y)/2+(horizontal?0:offset),
+          r:4.5/zoom,class:'segment-handle segment-'+segment.route,'data-edge':e.id,'data-segment':i
+        }));
+      }
+    }
     const pad=s.strokeWidth*(s.markerStart==='arrow'||s.markerEnd==='arrow'?6:0.5);
     for(const p of points)bounds.push({x:p.x-pad,y:p.y-pad,width:2*pad,height:2*pad});
     if(e.label.text){
@@ -146,7 +171,7 @@ function renderScene(graph,{interactive=false,selection=new Set()}={}) {
   return {root,extent,scene,overlay:handles};
 }
 function exportVGToSVG(graph, { padding = 32, background = 'white' } = {}) {
-  const {root,extent}=renderScene(readVG(graph));
+  const {root,extent}=renderScene(readProject(graph));
   const b=grow(extent,Math.max(0,Number.isFinite(padding)?padding:32));
   const width=Math.ceil(b.width),height=Math.ceil(b.height);
   const doc=svg('svg',{viewBox:[b.x,b.y,b.width,b.height].join(' '),width,height});

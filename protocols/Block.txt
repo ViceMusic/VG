@@ -1,0 +1,264 @@
+# VG Block Protocol
+
+{
+    "format": "0.1",
+    "id": "block_001",
+    "type": "block",
+
+    "position": {
+        "x": 0,
+        "y": 0
+    },
+
+    "title": {
+        "text": "Block",
+        "color": "#000000",
+        "fontSize": 16,
+        "position": "center"
+    },
+
+    "content": [],
+
+    "inputs": [
+        {
+            "id": "anchor_001",
+            "side": "left",
+            "position": 0.5,
+            "lineId": "line_001"
+        }
+    ],
+
+    "outputs": [
+        {
+            "id": "anchor_002",
+            "side": "right",
+            "position": 0.5,
+            "lineId": "line_002"
+        }
+    ],
+
+    "parameters": {
+        "borderWidth": 1,
+        "borderColor": "#000000",
+        "backgroundColor": "#FFFFFF",
+        "backgroundOpacity": 1,
+        "fontColor": "#000000",
+        "shadow": false,
+        "width": 200,
+        "height": 100
+    }
+}
+
+
+==================================================
+1. 基础字段
+==================================================
+
+format:
+    string
+    协议版本，统一为 "0.1"。
+
+id:
+    string
+    Block 的唯一标识。
+
+type:
+    block
+
+position:
+    Block 的空间位置。
+
+    x: number
+    y: number
+
+    如果 Block 存在于其他 Block 的 Content 中，
+    则使用相对于父级 Content 的局部坐标。
+
+
+==================================================
+2. Title
+==================================================
+
+title:
+    标题结构体。
+
+    text:
+        string
+        标题内容。
+
+    color:
+        string | null
+        标题字体颜色。
+        为 null 时继承 parameters.fontColor。
+
+    fontSize:
+        number
+        标题字体大小。
+
+    position:
+        left | center | right
+        标题在其所属区域内的水平对齐位置。
+
+
+==================================================
+3. Content
+==================================================
+
+content:
+    Object[] | 0
+
+    保存 Block 内部嵌套的内容对象。
+
+    不限制内部对象的具体类型。
+    每个对象根据自身的 type 和 format 进行解析。
+
+渲染逻辑：
+
+    如果 content 为有效的非空数组：
+        按照数组顺序解析内部对象。
+        对内部嵌套内容进行递归渲染。
+
+    如果 content 为 0、空数组或无法解析：
+        不渲染 Content。
+        Title 自动占据整个 Block 的内部区域。
+
+    如果 Content 有效：
+        Title 和 Content 分别占据对应的布局区域。
+
+    Content 内部对象的具体渲染逻辑由其自身决定，
+    Block 不负责解析其内部属性。
+
+
+==================================================
+4. Inputs
+==================================================
+
+inputs:
+    Input[]
+
+    保存所有连接至当前 Block 的输入端点。
+
+Input {
+    id: string,
+    side: top | bottom | left | right,
+    position: number,
+    lineId: string
+}
+
+id:
+    输入 Anchor 的唯一标识。
+    对应 Line.end.anchorId。
+
+side:
+    端点所在的 Block 边界。
+
+position:
+    端点在对应边界上的相对位置。
+    取值范围为 [0, 1]。
+
+    top / bottom:
+        从左向右计算。
+
+    left / right:
+        从上向下计算。
+
+lineId:
+    对应 Line 的 ID。
+
+Inputs 对应 Line 的终点（end）。
+
+端点的实际坐标根据 Block.position、
+parameters.width、parameters.height、
+side 和 position 实时计算。
+
+
+==================================================
+5. Outputs
+==================================================
+
+outputs:
+    Output[]
+
+    保存所有从当前 Block 出发的输出端点。
+
+Output {
+    id: string,
+    side: top | bottom | left | right,
+    position: number,
+    lineId: string
+}
+
+id:
+    输出 Anchor 的唯一标识。
+    对应 Line.start.anchorId。
+
+side:
+    端点所在的 Block 边界。
+
+position:
+    端点在对应边界上的相对位置。
+    取值范围为 [0, 1]。
+
+    top / bottom:
+        从左向右计算。
+
+    left / right:
+        从上向下计算。
+
+lineId:
+    对应 Line 的 ID。
+
+Outputs 对应 Line 的起点（start）。
+
+Inputs 和 Outputs 使用相同的几何计算逻辑，
+但在协议中保持独立，以区分连接方向，
+并为后续动画等功能保留扩展空间。
+
+
+==================================================
+6. Parameters
+==================================================
+
+parameters:
+    Block 矩形的属性结构体。
+
+borderWidth:
+    number
+    边框厚度。
+    为 0 时不绘制边框。
+
+borderColor:
+    string
+    边框颜色。
+
+backgroundColor:
+    string
+    背景颜色。
+
+backgroundOpacity:
+    number
+    背景不透明度，取值范围为 [0, 1]。
+
+    0：完全透明。
+    1：完全不透明。
+
+    仅影响背景，不影响边框及内部内容。
+
+fontColor:
+    string
+    建议字体颜色，默认为 "#000000"。
+
+    作为 Title 和 Content 内部文本的默认颜色。
+    优先级低于子对象自身设置的字体颜色。
+
+shadow:
+    boolean
+    是否绘制阴影。
+
+width:
+    number
+    Block 矩形宽度。
+
+height:
+    number
+    Block 矩形高度。

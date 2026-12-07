@@ -45,12 +45,51 @@ function endpointPoint(scene,end) {
   return anchorPoint(scene.box(n),n.ports.find(p=>p.id===end.portId)??end.anchor);
 }
 function edgePoints(scene,e) {
-  return routePoints(endpointPoint(scene,e.source),endpointPoint(scene,e.target),e.routing);
+  return routePoints(endpointPoint(scene,e.source),endpointPoint(scene,e.target),e);
 }
-function routePoints(a,b,routing) {
-  if (routing?.type!=='polyline') return [a,b];
-  const mid=(a.x+b.x)/2;
-  return [a,...(routing.controlPoints.length?routing.controlPoints:[{x:mid,y:a.y},{x:mid,y:b.y}]),b];
+const axis = route => route==='H'?'y':'x';
+const opposite = route => route==='H'?'V':'H';
+function routePoints(start,end,line) {
+  if (!line?.subEdges) return [start,end];
+  const segments=line.subEdges;
+  const positions=segments.map(({route,position},i)=>{
+    if(i===0)return start[axis(route)];
+    if(i===segments.length-1)return end[axis(route)];
+    return position;
+  });
+  const points=[start];
+  for(let i=1;i<segments.length;i++){
+    points.push(segments[i].route==='H'
+      ? {x:positions[i-1],y:positions[i]}
+      : {x:positions[i],y:positions[i-1]});
+  }
+  return [...points,end];
+}
+const initialSubEdges = () => [{route:'H',position:null},{route:'V',position:null}];
+function addBend(line,scene) {
+  if(!line.subEdges){line.subEdges=initialSubEdges();return;}
+  const points=edgePoints(scene,line),last=line.subEdges.at(-1);
+  const a=points.at(-3),b=points.at(-2),key=axis(last.route);
+  last.position=(a[key]+b[key])/2+(distance(a,b)===0?20:0);
+  line.subEdges.push({route:opposite(last.route),position:null});
+}
+function removeBend(line) {
+  if(line.subEdges.length===2){delete line.subEdges;return;}
+  line.subEdges.pop();
+  line.subEdges.at(-1).position=null;
+}
+function mirrorLine(line,scene) {
+  const start=endpointPoint(scene,line.source),end=endpointPoint(scene,line.target);
+  for(const segment of line.subEdges){
+    const from=axis(segment.route);
+    segment.route=opposite(segment.route);
+    if(segment.position===null)continue;
+    const to=axis(segment.route);
+    const span=end[from]-start[from],newSpan=end[to]-start[to];
+    segment.position=span&&newSpan
+      ? start[to]+(segment.position-start[from])/span*newSpan
+      : (start[to]+end[to])/2+segment.position-(start[from]+end[from])/2;
+  }
 }
 function along(points,fraction) {
   const lengths=points.slice(1).map((p,i)=>distance(points[i],p));
@@ -74,5 +113,5 @@ function descendants(graph,ids) {
   } while(size!==result.size);
   return result;
 }
-globalThis.VG['geometry'] = {clamp, screenToWorld, worldToScreen, worldToLocal, localToWorld, layout, contains, anchorPoint, nearestAnchor, distance, endpointPoint, edgePoints, routePoints, along, descendants};
+globalThis.VG['geometry'] = {clamp, screenToWorld, worldToScreen, worldToLocal, localToWorld, layout, contains, anchorPoint, nearestAnchor, distance, endpointPoint, edgePoints, routePoints, initialSubEdges, addBend, removeBend, mirrorLine, along, descendants};
 })();
