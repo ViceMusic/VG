@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const {normalizeVG,sides}=globalThis.VG['vg-reader'];
+const {normalizeVG,lineStyleType,sides}=globalThis.VG['vg-reader'];
 const version='0.1';
 const directions=[['source','start','outputs'],['target','end','inputs']];
 const check=(condition,message)=>{if(!condition)throw Error(message);};
@@ -154,9 +154,9 @@ function writeProject(graph){
   }
   const used=new Set(edges.flatMap(edge=>[edge.source.anchorId,edge.target.anchorId]).filter(Boolean));
   const lines=edges.map(edge=>{
-    const s=edge.style,style=s.markerEnd==='arrow'?'arrow':s.strokeDasharray.length?'dashed':'solid';
+    const s=edge.style;
     const line={format:version,id:edge.id,type:edge.subEdges?'orthogonal':'straight',
-      style:{type:style,color:s.stroke,width:s.strokeWidth},
+      style:{type:lineStyleType(s),color:s.stroke,width:s.strokeWidth},
       extensions:{...edge.extensions,editor:{label:edge.label,data:edge.data,dash:s.strokeDasharray,markerStart:s.markerStart,opacity:s.opacity}}};
     if(edge.subEdges)line.subEdges=edge.subEdges;
     for(const [name,protocolName,key] of directions){

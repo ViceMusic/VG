@@ -37,7 +37,22 @@ function newNode(position = {x:0,y:0}, color = 0) {
   return {id:id(),type:'rectangle',parentId:null,position,size:{width:180,height:100},zIndex:0,style:{fill,stroke,strokeWidth:1.5,strokeDasharray:[],borderRadius:10,opacity:1},content:{title:'New module',description:'',padding:12,titleStyle:textStyle(15,650),bodyStyle:textStyle(13,400)},ports:[],flags:{locked:false,hidden:false,allowChildren:true},data:{},extensions:{}};
 }
 const newPort = (type='input') => ({id:id(),type,label:type==='input'?'Input':'Output',side:type==='input'?'left':'right',offset:0.5,dataType:null,extensions:{}});
-const newEdge = (source,target,kind='arrow') => ({id:id(),type:'connection',source,target,routing:{type:'straight',controlPoints:[]},style:{stroke:'#60738e',strokeWidth:2,strokeDasharray:kind==='dash'?[7,5]:[],markerStart:'none',markerEnd:kind==='arrow'?'arrow':'none',opacity:1},label:{text:'',position:0.5,offset:0,fontSize:12,color:'#374151'},data:{},extensions:{}});
+function lineStyleType(style) {
+  if(style.markerEnd==='arrow')return 'arrow';
+  return style.strokeDasharray.length?'dashed':'solid';
+}
+function setLineStyleType(style,type) {
+  if(lineStyleType(style)===type)return;
+  style.strokeDasharray=type==='dashed'?[7,5]:[];
+  style.markerStart='none';
+  style.markerEnd=type==='arrow'?'arrow':'none';
+}
+function newEdge(source,target,styleType='solid') {
+  const style={stroke:'#60738e',strokeWidth:2,strokeDasharray:[],markerStart:'none',markerEnd:'none',opacity:1};
+  setLineStyleType(style,styleType);
+  return {id:id(),type:'connection',source,target,routing:{type:'straight',controlPoints:[]},style,
+    label:{text:'',position:0.5,offset:0,fontSize:12,color:'#374151'},data:{},extensions:{}};
+}
 const object = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 // Fill known fields while retaining keys added by extensions or later versions.
@@ -99,7 +114,7 @@ function normalizeVG(input) {
   graph.edges = original.edges.map(raw=>{
     unique(raw?.id);
     const endpoint = {nodeId:'',portId:null,anchor:{side:'right',offset:0.5}};
-    const e = defaults(newEdge(endpoint,{...endpoint,anchor:{side:'left',offset:0.5}}),raw,'Edge '+raw.id);
+    const e = defaults(newEdge(endpoint,{...endpoint,anchor:{side:'left',offset:0.5}},'arrow'),raw,'Edge '+raw.id);
     for (const end of [e.source,e.target]) {
       const n = nodes.get(end.nodeId);
       if (!n || (end.portId!==null && !n.ports.some(p=>p.id===end.portId))) throw Error('Invalid endpoint reference on '+e.id);
@@ -121,6 +136,6 @@ function readVG(input) {
 }
 
 globalThis.VG['vg-reader'] = {
-  readVG, normalizeVG, migrateVG, newGraph, newNode, newPort, newEdge, sides, palette, copy, id
+  readVG, normalizeVG, migrateVG, newGraph, newNode, newPort, newEdge, lineStyleType, setLineStyleType, sides, palette, copy, id
 };
 })();

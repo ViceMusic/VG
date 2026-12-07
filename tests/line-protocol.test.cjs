@@ -10,7 +10,7 @@ const browser = vm.createContext({ crypto: webcrypto, structuredClone });
 for (const script of ['src/core/vg-reader.js', 'src/renderer/geometry.js', 'src/core/project-protocol.js']) {
   vm.runInContext(readFileSync(path.join(root, script), 'utf8'), browser, { filename: script });
 }
-const { newGraph, newNode, newEdge } = browser.VG['vg-reader'];
+const { newGraph, newNode, newEdge, setLineStyleType } = browser.VG['vg-reader'];
 const { layout, edgePoints, addBend, removeBend, mirrorLine } = browser.VG.geometry;
 const { readProject, writeProject } = browser.VG['project-protocol'];
 const json = value => JSON.parse(JSON.stringify(value));
@@ -20,11 +20,31 @@ function fixture() {
   const start = newNode({ x: 0, y: 0 });
   const end = newNode({ x: 100, y: 80 });
   const anchor = { side: 'top', offset: 0 };
-  const line = newEdge({ nodeId: start.id, portId: null, anchor }, { nodeId: end.id, portId: null, anchor }, 'dash');
+  const line = newEdge({ nodeId: start.id, portId: null, anchor }, { nodeId: end.id, portId: null, anchor }, 'dashed');
   graph.nodes.push(start, end);
   graph.edges.push(line);
   return { graph, line, start, end };
 }
+
+test('line style changes do not change straight or orthogonal geometry', () => {
+  const { graph, line } = fixture();
+  for(const type of ['arrow','solid','dashed']){
+    setLineStyleType(line.style,type);
+    const saved=writeProject(graph).lines[0];
+    assert.equal(saved.type,'straight');
+    assert.equal(saved.style.type,type);
+    assert.equal(saved.subEdges,undefined);
+  }
+  addBend(line,layout(graph));
+  const subEdges=json(line.subEdges);
+  for(const type of ['arrow','solid','dashed']){
+    setLineStyleType(line.style,type);
+    const saved=writeProject(graph).lines[0];
+    assert.equal(saved.type,'orthogonal');
+    assert.equal(saved.style.type,type);
+    assert.deepEqual(json(saved.subEdges),subEdges);
+  }
+});
 
 test('initial HV, route intersections, adding, dragging one segment, and removing', () => {
   const { graph, line, end } = fixture();

@@ -70,7 +70,7 @@ function createInteraction({canvas,store,getSelection,setSelection,getTool,draw,
       const moving=active.candidate?endpointPoint(scene,active.candidate)
         : active.edge?endpointPoint(scene,active.edge[active.end]):active.point;
       const [source,target]=active.end==='source'?[moving,fixed]:[fixed,moving];
-      const points=routePoints(source,target,active.edge??(active.kind==='orthogonal'?{subEdges:initialSubEdges()}:null));
+      const points=routePoints(source,target,active.edge??(active.orthogonal?{subEdges:initialSubEdges()}:null));
       const d=points.map((p,i)=>(i?'L':'M')+p.x+' '+p.y).join(' ');
       group.append(svg('path',{d,class:'connection-preview'}));
       if(active.candidate)group.append(svg('circle',{cx:moving.x,cy:moving.y,r:SNAP_RADIUS_PX/view().zoom,class:'connection-snap'}));
@@ -114,7 +114,7 @@ function createInteraction({canvas,store,getSelection,setSelection,getTool,draw,
       const fixed=port
         ? {nodeId:target.node,portId:port.id,anchor:{side:port.side,offset:port.offset}}
         : endpoint(scene,p,'output',{nodeId:target.node});
-      if(fixed)active={type:'edge',end,fixed,point:p,kind:kind==='select'?'arrow':kind};
+      if(fixed)active={type:'edge',end,fixed,point:p,orthogonal:kind==='orthogonal'};
     }else if(target.resize){
       const n=scene.byId.get(target.resize);
       active={type:'resize',n,start:p,size:{...n.size},before:store.snapshot()};
@@ -207,8 +207,8 @@ function createInteraction({canvas,store,getSelection,setSelection,getTool,draw,
     }else if(a.type==='edge'&&a.candidate){
       if(a.edge)store.edit(()=>{a.edge[a.end]=a.candidate;});
       else {
-        const edge=newEdge(a.end==='source'?a.candidate:a.fixed,a.end==='target'?a.candidate:a.fixed,a.kind);
-        if(a.kind==='orthogonal')edge.subEdges=initialSubEdges();
+        const edge=newEdge(a.end==='source'?a.candidate:a.fixed,a.end==='target'?a.candidate:a.fixed);
+        if(a.orthogonal)edge.subEdges=initialSubEdges();
         setSelection(new Set([edge.id]),false);
         store.edit(g=>g.edges.push(edge));
       }

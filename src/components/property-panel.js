@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const {newPort,sides}=globalThis.VG['vg-reader'];
+const {newPort,lineStyleType,setLineStyleType,sides}=globalThis.VG['vg-reader'];
 const {clamp,layout,addBend,removeBend,mirrorLine}=globalThis.VG['geometry'];
 const el=(tag,text)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node;};
 function showProperties(root,graph,selection,{edit,remove,duplicate}){
@@ -138,8 +138,10 @@ function showProperties(root,graph,selection,{edit,remove,duplicate}){
     }
     routing.append(routeActions);
     const a=group('Appearance');
-    color(a,'Stroke',s,'stroke');number(a,'Width',s,'strokeWidth',0);number(a,'Opacity',s,'opacity',0,1);dash(a,s);
-    list(a,'Start marker',s,'markerStart',['none','arrow']);list(a,'End marker',s,'markerEnd',['none','arrow']);
+    field(a,'Line style',lineStyleType(s),value=>edit(()=>setLineStyleType(s,value),false),{
+      values:[['solid','Solid'],['arrow','Arrow'],['dashed','Dashed']]
+    });
+    color(a,'Stroke',s,'stroke');number(a,'Width',s,'strokeWidth',0);number(a,'Opacity',s,'opacity',0,1);
     root.append(el('p','Drag a selected connection’s endpoint to reconnect it.'));
   }
   root.parentElement.scrollTop=scroll;

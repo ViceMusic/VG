@@ -49,7 +49,7 @@ input[type=checkbox] { accent-color:var(--blue); }
 #drawing { width:100%; height:100%; display:block; }
 #canvas[data-tool=pan],#canvas.space { cursor:grab; }
 #canvas.panning { cursor:grabbing; }
-#canvas:is([data-tool=line],[data-tool=arrow],[data-tool=dash],[data-tool=orthogonal]) { cursor:crosshair; }
+#canvas:is([data-tool=line],[data-tool=orthogonal]) { cursor:crosshair; }
 #canvas[data-tool=select] [data-node] { cursor:move; }
 #canvas .port,#canvas .edge-handle { cursor:crosshair; }
 #canvas:not([data-tool=select]) :is(.edge-handle,.segment-handle) { pointer-events:none; }

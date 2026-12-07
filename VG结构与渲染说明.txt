@@ -304,7 +304,7 @@ VG 结构与渲染说明
   strokeDasharray         非负数字数组。[] 是实线，[7, 5] 表示画 7 个单位、空 5 个单位并重复。
   opacity                 0 至 1。0 是全透明，0.5 是半透明，1 是不透明。
 
-「实线」「箭头」「虚线」是编辑器里的工具。文件用 strokeDasharray 和 markerStart、markerEnd 的组合记录这些效果。写文件时至少需要 format、schemaVersion、nodes 和 edges，清单中每个方框、端口和连线都要有 id，已有连线的两端都要指向有效的 nodeId。读取器会补齐省略的可选字段，并保留未知字段。上面列的是当前编辑器能绘制或使用的值。把额外资料放进 data 或 extensions，可以随工程保存。
+当前编辑器在右侧 Line style 中提供「实线」「箭头」「虚线」三种渲染样式。新版文件把它们写在 Line.style.type 中，走线形状由 Line.type 独立记录。上面展示的是可继续导入的旧版 JSON 字段，新版字段见 protocols/Block.txt 和 protocols/Line.txt。
 
 四、导出时有什么区别
 
